@@ -1,0 +1,8 @@
+name: airs
+n_classes: 1
+train_raw_path: '/data/airs/train_raw/'
+train_path: '/data/airs/train/'
+test_raw_path: '/data/airs/test_raw/'
+test_path: '/data/airs/test/'
+image_size: 256
+level_of_detail: 21

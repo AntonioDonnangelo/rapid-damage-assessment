@@ -1,0 +1,8 @@
+name: obstructions_multiclass
+n_classes: 5
+train_raw_path: '/data/obstructions/multiclass_train_raw/'
+train_path: '/data/obstructions/multiclass_train/'
+test_raw_path: '/data/obstructions/multiclass_test_raw/'
+test_path: '/data/obstructions/multiclass_test/'
+image_size: 256
+level_of_detail: 20

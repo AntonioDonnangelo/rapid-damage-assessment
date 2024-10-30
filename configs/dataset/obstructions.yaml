@@ -1,0 +1,8 @@
+name: obstructions
+n_classes: 1
+train_raw_path: '/data/obstructions/train_raw/'
+train_path: '/data/obstructions/train/'
+test_raw_path: '/data/obstructions/test_raw/'
+test_path: '/data/obstructions/test/'
+image_size: 256
+level_of_detail: 20

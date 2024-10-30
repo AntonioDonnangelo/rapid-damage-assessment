@@ -1,0 +1,17 @@
+defaults:
+  - _self_
+  - model: UNet # UNet / PAN
+  - dataset: obstructions # airs / obstructions / obstructions_multiclass
+
+seed: 42
+
+train_conf:
+  in_memory: False
+  train_val_split: 0.8
+  batch_size: 16
+  validation_batch_size: 16
+  epochs: 100
+  required_level_of_detail: 20
+
+test_conf:
+  batch_size: 16
