@@ -1,9 +1,0 @@
-icecream
-pytorch-lightning
-segmentation-models-pytorch
-omegaconf
-hydra-core
-numba
-torch-tb-profiler
-opencv-python
-albumentations --no-binary qudida,albumentations

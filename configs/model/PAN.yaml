@@ -1,8 +1,0 @@
-defaults:
-  - optimizer: adam
-
-
-arch: PAN
-encoder: resnet18 # resnet18 / resnet34
-n_channels: 3
-loss: dice # jaccard / dice
