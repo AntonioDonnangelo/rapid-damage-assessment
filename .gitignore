@@ -6,3 +6,4 @@ ignora
 *.tif 
 *.tiff
 *.ckpt
+*.pth
