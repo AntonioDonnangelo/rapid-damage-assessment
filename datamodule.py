@@ -20,30 +20,24 @@ class xView2Dataset(Dataset):
     def __init__(self, images_dir, targets_dir, transform=None):
         self.images_dir = images_dir
         self.targets_dir = targets_dir
-        self.image_files = [f for f in os.listdir(images_dir) if 'post_disaster' in f]
+        self.image_files = [f for f in os.listdir(images_dir)]
+        self.target_files = [f for f in os.listdir(targets_dir)]
         self.transform = transform
 
     def __len__(self):
         return len(self.image_files)
 
     def __getitem__(self, idx):
-        post_image_path = os.path.join(self.images_dir, self.image_files[idx])
-        pre_image_path = post_image_path.replace("post_disaster", "pre_disaster")
-        post_target_path = os.path.join(self.targets_dir, self.image_files[idx].replace("post_disaster", "post_disaster_target"))
-        pre_target_path = os.path.join(self.targets_dir, self.image_files[idx].replace("post_disaster", "pre_disaster_target"))
-
-        pre_image = Image.open(pre_image_path).convert("RGB")
-        post_image = Image.open(post_image_path).convert("RGB")
-        post_target = Image.open(post_target_path)
-        pre_target = Image.open(pre_target_path)
+        image_path = os.path.join(self.images_dir, self.image_files[idx])
+        target_path = os.path.join(self.targets_dir, self.target_files[idx])
+        image = Image.open(image_path).convert("RGB")
+        target = Image.open(target_path)
 
         if self.transform:
-            pre_image = self.transform(pre_image)
-            post_image = self.transform(post_image)
-            pre_target = torch.tensor(np.array(pre_target), dtype=torch.long)
-            post_target = torch.tensor(np.array(post_target), dtype=torch.long)
+            image = self.transform(image)
+            target = torch.tensor(np.array(target), dtype=torch.long)
 
-        return {"pre_image": pre_image, "post_image": post_image, "post_target": post_target, "pre_target": pre_target}
+        return {"input": image, "target": target}
 
 
 class StratifiedSampler:
@@ -58,7 +52,7 @@ class StratifiedSampler:
         for idx in tqdm(range(len(dataset)), desc="Extracting targets for stratification"):
             sample = dataset[idx]
             # Flatten the target array and exclude `0`
-            flattened = sample["post_target"].numpy().flatten()
+            flattened = sample["target"].numpy().flatten()
             non_zero_values = flattened[flattened != 0]
             
             if len(non_zero_values) > 0:  # If there are classes other than `0`
@@ -67,9 +61,9 @@ class StratifiedSampler:
                 targets.append(dominant_class)
                 valid_indices.append(idx)  # Track valid sample index
             else:
-                logging.debug(f"Sample {idx} contains only background and is excluded.")
+                logging.debug(f"Sample {idx} contains only background and is excluded")
 
-        logging.info(f"Filtered {len(valid_indices)} valid samples with non-background dominant classes.")
+        logging.info(f"Filtered {len(valid_indices)} valid samples with non-background dominant classes")
 
         # Perform stratified split
         sss = StratifiedShuffleSplit(n_splits=1, test_size=split_ratios[1] + split_ratios[2], random_state=seed)
@@ -135,3 +129,4 @@ class xView2DataModule(pl.LightningDataModule):
     def test_dataloader(self):
         logging.info("Creating test DataLoader.")
         return DataLoader(self.test_dataset, batch_size=self.batch_size, shuffle=False)
+

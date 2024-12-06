@@ -1,5 +1,7 @@
 dataset
 
+lightning_logs
+
 ignora
 
 *.png

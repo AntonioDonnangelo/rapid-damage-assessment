@@ -1,39 +1,39 @@
 from pytorch_lightning import Trainer
-from datamodule import xView2DataModule  #StratifiedSampler
+from datamodule import xView2DataModule  
 from segmentation import UNetModel
 import torch
 
-# Configura il DataModule con stratified sampling
+# Datamodule configuration
 data_module = xView2DataModule(
-    images_dir="dataset/slices_data/sliced_images",   # Percorso delle immagini
-    targets_dir="dataset/slices_data/sliced_targets", # Percorso dei target
-    batch_size=2,                                    # Dimensione del batch
-    image_size=(256, 256),                            # Dimensione delle immagini
-    split_ratios=(0.8, 0.1, 0.1),                     # Proporzioni train/val/test
-    seed=42                                           # Per la riproducibilità
+    images_dir="dataset/slices_data/sliced_images",   # Images path
+    targets_dir="dataset/slices_data/sliced_targets", # Targets path
+    batch_size=2,                                    
+    image_size=(256, 256),                            # Images size
+    split_ratios=(0.8, 0.1, 0.1),                     # train/val/test proportion
+    seed=42                                           # For reproducibility
 )
 
-# Configura il modello UNet
-model = UNetModel(num_classes=5)  # 5 classi: "Background", "No damage", ecc.
+# UnetModel configuration
+model = UNetModel(num_classes=5)  # 5 classes: ""0": "Background", "1": "No damage","2": "Minor damage","3": "Major damage","4": "Destroyed"
 
-# Inizializza il trainer di PyTorch Lightning
+# Trainer of PyTorch Lightning
 trainer = Trainer(
-    precision="16-mixed",            # Mixed precision training per efficienza
-    profiler="advanced",     # Profilazione avanzata per monitorare le prestazioni
-    max_epochs=2,           # Numero massimo di epoche
-    accelerator="gpu",       # Usa accelerazione GPU
-    devices=1                # Numero di GPU da usare
+    precision="16-mixed",            # Mixed precision training for efficientcy
+    profiler="advanced",     # To monitor performance
+    max_epochs=2,           
+    accelerator="gpu",
+    devices=1                # Number of GPUs
 )
 
-# Avvia l'addestramento
+# Start training
 trainer.fit(model, data_module)
 
-# Avvia val e test
+# Start val and test
 trainer.validate(model, data_module)
 trainer.test(model, data_module)
 
 
-# Salva il modello completo
-model_path = "unet_model_prova.pth"
+# Save the complete model
+model_path = "unet_model_prova2.pth"
 torch.save(model, model_path)
 print(f"Model saved to {model_path}")

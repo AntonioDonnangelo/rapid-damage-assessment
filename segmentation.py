@@ -16,32 +16,31 @@ class UNetModel(pl.LightningModule):
         return self.model(x)
 
     def training_step(self, batch, batch_idx):
-        post_image = batch["post_image"]
-        target = batch["post_target"]
-        preds = self(post_image)
+        image = batch["input"]
+        target = batch["target"]
+        preds = self(image)
         loss = self.criterion(preds, target)
         # Log the loss
         self.log("train_loss", loss, on_step=False, on_epoch=True, prog_bar=True, logger=True)
         return loss
 
     def validation_step(self, batch, batch_idx):
-        post_image = batch["post_image"]
-        target = batch["post_target"]
-        preds = self(post_image)
+        image = batch["input"]
+        target = batch["target"]
+        preds = self(image)
         loss = self.criterion(preds, target)
         # Log the loss
-        self.log("train_loss", loss, on_step=False, on_epoch=True, prog_bar=True, logger=True)
-        return loss
-    
-    def test_step(self, batch, batch_idx):
-        post_image = batch["post_image"]
-        target = batch["post_target"]
-        preds = self(post_image)
-        loss = self.criterion(preds, target)
-        # Log the loss
-        self.log("train_loss", loss, on_step=False, on_epoch=True, prog_bar=True, logger=True)
+        self.log("val_loss", loss, on_step=False, on_epoch=True, prog_bar=True, logger=True)
         return loss
 
+    def test_step(self, batch, batch_idx):
+        image = batch["input"]
+        target = batch["target"]
+        preds = self(image)
+        loss = self.criterion(preds, target)
+        # Log the loss
+        self.log("test_loss", loss, on_step=False, on_epoch=True, prog_bar=True, logger=True)
+        return loss
 
     def configure_optimizers(self):
         return torch.optim.Adam(self.parameters(), lr=1e-3)
