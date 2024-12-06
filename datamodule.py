@@ -49,31 +49,46 @@ class xView2Dataset(Dataset):
 class StratifiedSampler:
     @staticmethod
     def stratify(dataset, split_ratios, seed=42):
-        """Stratify the dataset based on the dominant class in the targets."""
-        logging.info("Starting stratified sampling.")
+        """Stratify the dataset based on the dominant class, excluding class `0` (background)."""
+        logging.info("Starting stratified sampling")
         targets = []
+        valid_indices = []
 
+        # Extract dominant class, ignoring background (0)
         for idx in tqdm(range(len(dataset)), desc="Extracting targets for stratification"):
             sample = dataset[idx]
-            unique, counts = np.unique(sample["post_target"].numpy().flatten(), return_counts=True)
-            dominant_class = unique[np.argmax(counts)]
-            targets.append(dominant_class)
+            # Flatten the target array and exclude `0`
+            flattened = sample["post_target"].numpy().flatten()
+            non_zero_values = flattened[flattened != 0]
+            
+            if len(non_zero_values) > 0:  # If there are classes other than `0`
+                unique, counts = np.unique(non_zero_values, return_counts=True)
+                dominant_class = unique[np.argmax(counts)]  # Find the class with the max count
+                targets.append(dominant_class)
+                valid_indices.append(idx)  # Track valid sample index
+            else:
+                logging.debug(f"Sample {idx} contains only background and is excluded.")
 
-        logging.info(f"Extracted dominant classes for {len(targets)} samples.")
+        logging.info(f"Filtered {len(valid_indices)} valid samples with non-background dominant classes.")
 
-        # Stratified split
+        # Perform stratified split
         sss = StratifiedShuffleSplit(n_splits=1, test_size=split_ratios[1] + split_ratios[2], random_state=seed)
         train_idx, temp_idx = next(sss.split(np.zeros(len(targets)), targets))
+
+        # Map back to original dataset indices
+        train_idx = [valid_indices[i] for i in train_idx]
+        temp_idx = [valid_indices[i] for i in temp_idx]
 
         logging.info(f"Train size: {len(train_idx)}, Temp size (Val+Test): {len(temp_idx)}")
 
         # Further split into validation and test
         val_size = split_ratios[1] / (split_ratios[1] + split_ratios[2])
         sss_temp = StratifiedShuffleSplit(n_splits=1, test_size=val_size, random_state=seed)
-        val_idx, test_idx = next(sss_temp.split(np.zeros(len(temp_idx)), [targets[i] for i in temp_idx]))
+        val_idx, test_idx = next(sss_temp.split(np.zeros(len(temp_idx)), [targets[valid_indices.index(i)] for i in temp_idx]))
 
-        val_idx = temp_idx[val_idx]
-        test_idx = temp_idx[test_idx]
+        # Map back to original dataset indices
+        val_idx = [temp_idx[i] for i in val_idx]
+        test_idx = [temp_idx[i] for i in test_idx]
 
         logging.info(f"Validation size: {len(val_idx)}, Test size: {len(test_idx)}")
         return train_idx, val_idx, test_idx

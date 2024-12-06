@@ -9,7 +9,7 @@ import torch.nn.functional as F
 class UNetModel(pl.LightningModule):
     def __init__(self, num_classes):
         super().__init__()
-        self.model = smp.Unet(encoder_name="resnet34", in_channels=3, classes=num_classes)  # Assuming combined pre+post input
+        self.model = smp.Unet(encoder_name="resnet34", in_channels=3, classes=num_classes)
         self.criterion = torch.nn.CrossEntropyLoss()
 
     def forward(self, x):

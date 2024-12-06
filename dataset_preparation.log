@@ -1,0 +1,34 @@
+2024-12-06 14:31:27,901 - Setting up datasets...
+2024-12-06 14:31:27,944 - Starting stratified sampling
+2024-12-06 14:34:37,468 - Filtered 20017 valid samples with non-background dominant classes.
+2024-12-06 14:34:37,488 - Train size: 16013, Temp size (Val+Test): 4004
+2024-12-06 14:34:37,802 - Validation size: 2002, Test size: 2002
+2024-12-06 14:34:37,802 - Dataset sizes - Train: 16013, Val: 2002, Test: 2002
+2024-12-06 14:34:37,802 - Dataset setup completed.
+2024-12-06 14:34:38,171 - Creating validation DataLoader.
+2024-12-06 14:34:39,057 - Creating train DataLoader.
+2024-12-06 14:59:12,812 - Setting up datasets...
+2024-12-06 14:59:12,969 - Starting stratified sampling
+2024-12-06 15:02:09,958 - Filtered 20017 valid samples with non-background dominant classes.
+2024-12-06 15:02:09,958 - Train size: 16013, Temp size (Val+Test): 4004
+2024-12-06 15:02:10,300 - Validation size: 2002, Test size: 2002
+2024-12-06 15:02:10,300 - Dataset sizes - Train: 16013, Val: 2002, Test: 2002
+2024-12-06 15:02:10,300 - Dataset setup completed.
+2024-12-06 15:02:10,650 - Creating validation DataLoader.
+2024-12-06 15:02:11,435 - Creating train DataLoader.
+2024-12-06 15:23:32,693 - Setting up datasets...
+2024-12-06 15:23:32,805 - Starting stratified sampling
+2024-12-06 15:26:54,601 - Filtered 20017 valid samples with non-background dominant classes.
+2024-12-06 15:26:54,601 - Train size: 16013, Temp size (Val+Test): 4004
+2024-12-06 15:26:54,901 - Validation size: 2002, Test size: 2002
+2024-12-06 15:26:54,901 - Dataset sizes - Train: 16013, Val: 2002, Test: 2002
+2024-12-06 15:26:54,901 - Dataset setup completed.
+2024-12-06 15:26:55,073 - Creating validation DataLoader.
+2024-12-06 15:27:30,331 - Setting up datasets...
+2024-12-06 15:27:30,419 - Starting stratified sampling
+2024-12-06 15:30:37,607 - Filtered 20017 valid samples with non-background dominant classes.
+2024-12-06 15:30:37,632 - Train size: 16013, Temp size (Val+Test): 4004
+2024-12-06 15:30:37,945 - Validation size: 2002, Test size: 2002
+2024-12-06 15:30:37,945 - Dataset sizes - Train: 16013, Val: 2002, Test: 2002
+2024-12-06 15:30:37,945 - Dataset setup completed.
+2024-12-06 15:30:38,182 - Creating test DataLoader.
