@@ -34,6 +34,6 @@ trainer.test(model, data_module)
 
 
 # Save the complete model
-model_path = "building_damage_detector_UNet_random_split.pth"
+model_path = "building_damage_detector_UNet.pth"
 torch.save(model, model_path)
 print(f"Model saved to {model_path}")

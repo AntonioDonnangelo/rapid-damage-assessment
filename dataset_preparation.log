@@ -94,3 +94,18 @@
 2024-12-07 11:45:59,315 - Setting up datasets...
 2024-12-07 11:45:59,458 - Dataset sizes - Train: 32224, Val: 4028, Test: 4028
 2024-12-07 11:45:59,515 - Creating test DataLoader.
+2024-12-09 16:12:53,149 - Setting up datasets...
+2024-12-09 16:12:53,274 - Extracting dominant classes for stratification.
+2024-12-09 16:16:09,391 - Setting up datasets...
+2024-12-09 16:16:09,714 - Dataset sizes - Train: 32224, Val: 4028, Test: 4028
+2024-12-09 16:16:10,230 - Creating validation DataLoader.
+2024-12-09 16:16:10,963 - Creating train DataLoader.
+2024-12-09 16:23:26,349 - Setting up datasets...
+2024-12-09 16:23:26,475 - Starting stratified sampling
+2024-12-09 16:26:23,749 - Filtered 40280 valid samples with non-background dominant classes.
+2024-12-09 16:26:23,767 - Train size: 32224, Temp size (Val+Test): 8056
+2024-12-09 16:26:25,233 - Validation size: 4028, Test size: 4028
+2024-12-09 16:26:25,233 - Dataset sizes - Train: 32224, Val: 4028, Test: 4028
+2024-12-09 16:26:25,233 - Dataset setup completed.
+2024-12-09 16:26:25,589 - Creating validation DataLoader.
+2024-12-09 16:26:26,335 - Creating train DataLoader.
