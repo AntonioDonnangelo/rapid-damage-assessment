@@ -7,7 +7,7 @@ import torch
 data_module = xView2DataModule(
     images_dir="dataset/slices_data/sliced_images",   # Images path
     targets_dir="dataset/slices_data/sliced_targets", # Targets path
-    batch_size=2,                                    
+    batch_size=12,                                    
     image_size=(256, 256),                            # Images size
     split_ratios=(0.8, 0.1, 0.1),                     # train/val/test proportion
     seed=42                                           # For reproducibility
@@ -20,7 +20,7 @@ model = UNetModel(num_classes=5)  # 5 classes: ""0": "Background", "1": "No dama
 trainer = Trainer(
     precision="16-mixed",            # Mixed precision training for efficientcy
     profiler="advanced",     # To monitor performance
-    max_epochs=2,           
+    max_epochs=12,           
     accelerator="gpu",
     devices=1                # Number of GPUs
 )
@@ -34,6 +34,6 @@ trainer.test(model, data_module)
 
 
 # Save the complete model
-model_path = "unet_model_prova2.pth"
+model_path = "building_damage_detector_UNet_random_split.pth"
 torch.save(model, model_path)
 print(f"Model saved to {model_path}")
