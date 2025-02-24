@@ -20,7 +20,7 @@ model = UNetModel(num_classes=5)  # 5 classes: ""0": "Background", "1": "No dama
 trainer = Trainer(
     precision="16-mixed",            # Mixed precision training for efficientcy
     profiler="advanced",     # To monitor performance
-    max_epochs=12,           
+    max_epochs=24,           
     accelerator="gpu",
     devices=1                # Number of GPUs
 )
@@ -34,6 +34,6 @@ trainer.test(model, data_module)
 
 
 # Save the complete model
-model_path = "building_damage_detector_UNet.pth"
+model_path = "building_damage_detector_Unet_50.pth"
 torch.save(model, model_path)
 print(f"Model saved to {model_path}")

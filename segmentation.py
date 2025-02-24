@@ -5,12 +5,13 @@ import torch.nn as nn
 import pytorch_lightning as pl
 import segmentation_models_pytorch as smp  
 import torch.nn.functional as F
+from segmentation_models_pytorch.losses import DiceLoss
 
 class UNetModel(pl.LightningModule):
     def __init__(self, num_classes):
         super().__init__()
-        self.model = smp.Unet(encoder_name="resnet34", in_channels=3, classes=num_classes)
-        self.criterion = torch.nn.CrossEntropyLoss()
+        self.model = smp.Unet(encoder_name="resnet50", in_channels=3, classes=num_classes)
+        self.criterion = DiceLoss(mode='multiclass')
 
     def forward(self, x):
         return self.model(x)

@@ -109,3 +109,28 @@
 2024-12-09 16:26:25,233 - Dataset setup completed.
 2024-12-09 16:26:25,589 - Creating validation DataLoader.
 2024-12-09 16:26:26,335 - Creating train DataLoader.
+2025-01-26 15:44:53,789 - Setting up datasets...
+2025-01-26 15:44:53,891 - Starting stratified sampling
+2025-01-26 15:56:07,481 - Filtered 40280 valid samples with non-background dominant classes.
+2025-01-26 15:56:07,503 - Train size: 32224, Temp size (Val+Test): 8056
+2025-01-26 15:56:08,788 - Validation size: 4028, Test size: 4028
+2025-01-26 15:56:08,788 - Dataset sizes - Train: 32224, Val: 4028, Test: 4028
+2025-01-26 15:56:08,788 - Dataset setup completed.
+2025-01-26 15:56:09,161 - Creating validation DataLoader.
+2025-01-26 15:56:10,365 - Creating train DataLoader.
+2025-01-27 00:35:31,326 - Setting up datasets...
+2025-01-27 00:35:31,475 - Starting stratified sampling
+2025-01-27 00:39:18,411 - Filtered 40280 valid samples with non-background dominant classes.
+2025-01-27 00:39:18,434 - Train size: 32224, Temp size (Val+Test): 8056
+2025-01-27 00:39:19,833 - Validation size: 4028, Test size: 4028
+2025-01-27 00:39:19,833 - Dataset sizes - Train: 32224, Val: 4028, Test: 4028
+2025-01-27 00:39:19,837 - Dataset setup completed.
+2025-01-27 00:39:19,911 - Creating validation DataLoader.
+2025-01-27 00:40:07,515 - Setting up datasets...
+2025-01-27 00:40:07,679 - Starting stratified sampling
+2025-01-27 00:43:27,008 - Filtered 40280 valid samples with non-background dominant classes.
+2025-01-27 00:43:27,022 - Train size: 32224, Temp size (Val+Test): 8056
+2025-01-27 00:43:28,403 - Validation size: 4028, Test size: 4028
+2025-01-27 00:43:28,403 - Dataset sizes - Train: 32224, Val: 4028, Test: 4028
+2025-01-27 00:43:28,405 - Dataset setup completed.
+2025-01-27 00:43:28,481 - Creating test DataLoader.
