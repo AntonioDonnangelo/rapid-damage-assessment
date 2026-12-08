@@ -9,3 +9,5 @@ ignora
 *.tiff
 *.ckpt
 *.pth
+__pycache__/
+*.pyc

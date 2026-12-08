@@ -1,131 +1,139 @@
-import os
-from PIL import Image
-import numpy as np
-import torch
-from torch.utils.data import DataLoader, Dataset, Subset
-from torchvision import transforms
-from sklearn.model_selection import StratifiedShuffleSplit
-import pytorch_lightning as pl
-from tqdm import tqdm
+import csv
 import logging
+import os
+from collections import Counter
 
-# Configure logging
-logging.basicConfig(
-    filename="dataset_preparation.log",
-    level=logging.INFO,
-    format="%(asctime)s - %(message)s"
-)
+import numpy as np
+import pytorch_lightning as pl
+import torch
+from PIL import Image
+from sklearn.model_selection import StratifiedShuffleSplit
+from torch.utils.data import DataLoader, Dataset
+
+logging.basicConfig(filename="dataset_preparation.log", level=logging.INFO, format="%(asctime)s - %(message)s")
+
+IGNORE_INDEX = 255  # pixel "un-classified" (classe 5): esclusi da loss e metriche
+IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
+IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225]).view(3, 1, 1)
+
+
+def to_normalized_tensor(img):
+    """PIL RGB -> tensore 3xHxW normalizzato come l'encoder preaddestrato su ImageNet."""
+    t = torch.from_numpy(np.asarray(img.convert("RGB"), dtype=np.float32) / 255.0).permute(2, 0, 1)
+    return (t - IMAGENET_MEAN) / IMAGENET_STD
+
+
+def make_input(pre_img, post_img):
+    """Concatena pre e post: input a 6 canali (pre RGB + post RGB)."""
+    return torch.cat([to_normalized_tensor(pre_img), to_normalized_tensor(post_img)], dim=0)
+
+
+def load_target(path):
+    t = np.asarray(Image.open(path))
+    if t.ndim == 3:
+        t = t[..., 0]
+    t = t.astype(np.int64)
+    t[t == 5] = IGNORE_INDEX
+    return torch.from_numpy(t)
+
 
 class xView2Dataset(Dataset):
-    def __init__(self, images_dir, targets_dir, transform=None):
-        self.images_dir = images_dir
-        self.targets_dir = targets_dir
-        self.image_files = [f for f in os.listdir(images_dir)]
-        self.target_files = [f for f in os.listdir(targets_dir)]
-        self.transform = transform
+    """Tile prodotti da prepare_tiles.py; immagine pre, post e maschera sono appaiate per nome."""
+
+    def __init__(self, tiles_dir, tile_names, augment=False):
+        self.tiles_dir = tiles_dir
+        self.tile_names = list(tile_names)
+        self.augment = augment
 
     def __len__(self):
-        return len(self.image_files)
+        return len(self.tile_names)
 
     def __getitem__(self, idx):
-        image_path = os.path.join(self.images_dir, self.image_files[idx])
-        target_path = os.path.join(self.targets_dir, self.target_files[idx])
-        image = Image.open(image_path).convert("RGB")
-        target = Image.open(target_path)
+        name = self.tile_names[idx]
+        pre = Image.open(os.path.join(self.tiles_dir, "pre", name))
+        post = Image.open(os.path.join(self.tiles_dir, "post", name))
+        x = make_input(pre, post)
+        y = load_target(os.path.join(self.tiles_dir, "target", name))
 
-        if self.transform:
-            image = self.transform(image)
-            target = torch.tensor(np.array(target), dtype=torch.long)
+        if self.augment:  # stesse trasformazioni geometriche su input e maschera
+            if torch.rand(1) < 0.5:
+                x, y = x.flip(-1), y.flip(-1)
+            if torch.rand(1) < 0.5:
+                x, y = x.flip(-2), y.flip(-2)
+            k = int(torch.randint(0, 4, (1,)))
+            x, y = torch.rot90(x, k, (-2, -1)), torch.rot90(y, k, (-2, -1))
 
-        return {"input": image, "target": target}
+        return {"input": x.contiguous(), "target": y.contiguous(), "name": name}
 
 
-class StratifiedSampler:
-    @staticmethod
-    def stratify(dataset, split_ratios, seed=42):
-        """Stratify the dataset based on the dominant class, excluding class `0` (background)."""
-        logging.info("Starting stratified sampling")
-        targets = []
-        valid_indices = []
+def split_by_scene(rows, split_ratios, seed):
+    """Split per scena (non per tile), cosi' tile della stessa immagine non finiscono in train e test.
+    Le scene sono stratificate per la classe di danno dominante dei loro tile."""
+    scene_classes = {}
+    for r in rows:
+        scene_classes.setdefault(r["scene"], Counter())[int(r["dominant_class"])] += 1
+    scenes = sorted(scene_classes)
+    labels = [scene_classes[s].most_common(1)[0][0] for s in scenes]
 
-        # Extract dominant class, ignoring background (0)
-        for idx in tqdm(range(len(dataset)), desc="Extracting targets for stratification"):
-            sample = dataset[idx]
-            # Flatten the target array and exclude`0
-            flattened = sample["target"].numpy().flatten()
-            non_zero_values = flattened[flattened != 0]
-            
-            if len(non_zero_values) > 0:  # If there are classes other than 0
-                unique, counts = np.unique(non_zero_values, return_counts=True)
-                dominant_class = unique[np.argmax(counts)]  # Find the class with the max count
-                targets.append(dominant_class)
-                valid_indices.append(idx)  # Track valid sample index
-            else:
-                logging.debug(f"Sample {idx} contains only background and is excluded.")
+    def split(items, labs, test_size):
+        try:
+            sss = StratifiedShuffleSplit(n_splits=1, test_size=test_size, random_state=seed)
+            a, b = next(sss.split(np.zeros(len(items)), labs))
+        except ValueError:  # classe con troppe poche scene: split casuale
+            rng = np.random.default_rng(seed)
+            perm = rng.permutation(len(items))
+            n_b = int(round(len(items) * test_size))
+            a, b = perm[n_b:], perm[:n_b]
+        return [items[i] for i in a], [labs[i] for i in a], [items[i] for i in b], [labs[i] for i in b]
 
-        logging.info(f"Filtered {len(valid_indices)} valid samples with non-background dominant classes.")
-
-        # Perform stratified split
-        sss = StratifiedShuffleSplit(n_splits=1, test_size=split_ratios[1] + split_ratios[2], random_state=seed)
-        train_idx, temp_idx = next(sss.split(np.zeros(len(targets)), targets))
-
-        # Map back to original dataset indices
-        train_idx = [valid_indices[i] for i in train_idx]
-        temp_idx = [valid_indices[i] for i in temp_idx]
-
-        logging.info(f"Train size: {len(train_idx)}, Temp size (Val+Test): {len(temp_idx)}")
-
-        # Further split into validation and test
-        val_size = split_ratios[1] / (split_ratios[1] + split_ratios[2])
-        sss_temp = StratifiedShuffleSplit(n_splits=1, test_size=val_size, random_state=seed)
-        val_idx, test_idx = next(sss_temp.split(np.zeros(len(temp_idx)), [targets[valid_indices.index(i)] for i in temp_idx]))
-
-        # Map back to original dataset indices
-        val_idx = [temp_idx[i] for i in val_idx]
-        test_idx = [temp_idx[i] for i in test_idx]
-
-        logging.info(f"Validation size: {len(val_idx)}, Test size: {len(test_idx)}")
-        return train_idx, val_idx, test_idx
+    holdout = split_ratios[1] + split_ratios[2]
+    train_s, _, temp_s, temp_l = split(scenes, labels, holdout)
+    val_s, _, test_s, _ = split(temp_s, temp_l, split_ratios[2] / holdout)
+    return set(train_s), set(val_s), set(test_s)
 
 
 class xView2DataModule(pl.LightningDataModule):
-    def __init__(self, images_dir, targets_dir, batch_size, image_size, split_ratios=(0.8, 0.1, 0.1), seed=42):
+    def __init__(self, tiles_dir, batch_size, split_ratios=(0.8, 0.1, 0.1), seed=42, num_workers=4):
         super().__init__()
-        self.images_dir = images_dir
-        self.targets_dir = targets_dir
+        self.tiles_dir = tiles_dir
         self.batch_size = batch_size
-        self.image_size = image_size
         self.split_ratios = split_ratios
         self.seed = seed
-        self.transform = transforms.Compose([
-            transforms.Resize(self.image_size),
-            transforms.ToTensor()
-        ])
+        self.num_workers = num_workers
 
     def setup(self, stage=None):
-        logging.info("Setting up datasets...")
-        full_dataset = xView2Dataset(self.images_dir, self.targets_dir, transform=self.transform)
+        if hasattr(self, "train_dataset"):
+            return
+        with open(os.path.join(self.tiles_dir, "manifest.csv"), newline="") as f:
+            rows = list(csv.DictReader(f))
+        train_s, val_s, test_s = split_by_scene(rows, self.split_ratios, self.seed)
 
-        # Apply stratified sampling
-        train_idx, val_idx, test_idx = StratifiedSampler.stratify(full_dataset, self.split_ratios, seed=self.seed)
+        def names(scenes):
+            return [r["tile"] for r in rows if r["scene"] in scenes]
 
-        logging.info(f"Dataset sizes - Train: {len(train_idx)}, Val: {len(val_idx)}, Test: {len(test_idx)}")
+        self.train_dataset = xView2Dataset(self.tiles_dir, names(train_s), augment=True)
+        self.val_dataset = xView2Dataset(self.tiles_dir, names(val_s))
+        self.test_dataset = xView2Dataset(self.tiles_dir, names(test_s))
+        logging.info(
+            f"Scene train/val/test: {len(train_s)}/{len(val_s)}/{len(test_s)} - "
+            f"tile: {len(self.train_dataset)}/{len(self.val_dataset)}/{len(self.test_dataset)}"
+        )
 
-        # Create subsets
-        self.train_dataset = Subset(full_dataset, train_idx)
-        self.val_dataset = Subset(full_dataset, val_idx)
-        self.test_dataset = Subset(full_dataset, test_idx)
-
-        logging.info("Dataset setup completed.")
+    def _loader(self, ds, shuffle):
+        return DataLoader(
+            ds,
+            batch_size=self.batch_size,
+            shuffle=shuffle,
+            num_workers=self.num_workers,
+            pin_memory=True,
+            persistent_workers=self.num_workers > 0,
+        )
 
     def train_dataloader(self):
-        logging.info("Creating train DataLoader.")
-        return DataLoader(self.train_dataset, batch_size=self.batch_size, shuffle=True)
+        return self._loader(self.train_dataset, True)
 
     def val_dataloader(self):
-        logging.info("Creating validation DataLoader.")
-        return DataLoader(self.val_dataset, batch_size=self.batch_size, shuffle=False)
+        return self._loader(self.val_dataset, False)
 
     def test_dataloader(self):
-        logging.info("Creating test DataLoader.")
-        return DataLoader(self.test_dataset, batch_size=self.batch_size, shuffle=False)
+        return self._loader(self.test_dataset, False)
