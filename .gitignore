@@ -12,3 +12,5 @@ ignora
 __pycache__/
 *.pyc
 !results/*.png
+*.log
+.venv/

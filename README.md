@@ -97,12 +97,14 @@ The test and holdout datasets each include 933 instances. Label information (pol
    tar -xzf xview2_geotiff.tgz
    ```
    Spostare `geotiffs/tier1/images` e `geotiffs/tier1/labels` in `dataset/train/`.
-2. **Ambiente** (Python 3.10–3.13, GPU NVIDIA):
+2. **Ambiente** (senza conda; testato con Python 3.13, GPU NVIDIA, CUDA 12.4). Le versioni esatte sono in `requirements.txt`:
    ```
-   python -m venv .venv && source .venv/Scripts/activate
-   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-   pip install pytorch-lightning segmentation-models-pytorch scikit-learn pillow tqdm matplotlib tifffile
+   python -m venv .venv
+   source .venv/Scripts/activate        # Git Bash; cmd/PowerShell: .venv\Scripts\activate; Linux: source .venv/bin/activate
+   pip install -r requirements.txt
+   python -c "import torch; print(torch.cuda.is_available())"   # deve stampare True
    ```
+   Con un'altra versione di CUDA (o senza GPU) cambiare la riga `--extra-index-url` in `requirements.txt` ([pytorch.org](https://pytorch.org/get-started/locally/)).
 3. **Maschere** dalle label JSON (0 sfondo, 1 no-damage, 2 minor, 3 major, 4 destroyed, 5 un-classified):
    `python make_targets.py --data-dir dataset/train`
 4. **Tile 256x256** (pre, post e maschera appaiati, solo tile con edifici):
