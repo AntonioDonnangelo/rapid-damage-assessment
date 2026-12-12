@@ -188,6 +188,52 @@ The distribution is plausible: the centre is far more affected than the eastern 
 
 ---
 
+### Improvement experiments (augmentation and tier3)
+
+Every experiment uses **the same val/test split as the baseline** (tier1 scenes, seed 42). Only the training set or the augmentation changes, so the test metrics are directly comparable.
+
+- `--aug basic` (default, same as the baseline): horizontal/vertical flips and 90° rotations, identical on pre, post and mask.
+- `--aug strong`: adds a random zoom (crop 1x–1.4x, same on pre/post/mask), colour jitter (brightness, contrast, saturation, gamma) and a light blur applied **separately** to pre and post to simulate different acquisitions, and a small shift (≤4 px) of the pre image only to simulate co-registration errors. Code in `augment.py`.
+- `--extra-tiles-dir dataset/tiles_tier3`: adds the tier3 tiles **to the training set only**. Tier3 covers different disasters from tier1, so there is no overlap with the test scenes. `--extra-nodamage-frac 0.3` keeps only 30% of the tier3 tiles without damage (tier3 is dominated by intact buildings).
+
+Prepare tier3 (once):
+```
+python make_targets.py --data-dir dataset/train/geotiffs/tier3
+python prepare_tiles.py --data-dir dataset/train/geotiffs/tier3 --out-dir dataset/tiles_tier3
+```
+Experiments:
+```
+python model.py --epochs 25 --num-workers 4 --run-name aug_strong --aug strong
+python model.py --epochs 25 --num-workers 4 --run-name tier3 --extra-tiles-dir dataset/tiles_tier3
+python model.py --epochs 25 --num-workers 4 --run-name tier3_aug_strong --aug strong --extra-tiles-dir dataset/tiles_tier3
+```
+Comparison (markdown table + `results/confronto.png`):
+```
+python compare_runs.py lightning_logs/unet6ch/version_0 lightning_logs/aug_strong/version_0 lightning_logs/tier3/version_0 lightning_logs/tier3_aug_strong/version_0
+```
+
+#### Result: tier3 + strong augmentation (`tier3_aug_strong`)
+
+Train set: 16,008 tier1 tiles + 20,625 tier3 tiles (6,369 scenes), `--aug strong`, 25 epochs max (~5 min/epoch). Early stopping ended the run at epoch 23; the test uses the best checkpoint (epoch 15, val score 0.699). Same tier1 val/test tiles as the baseline.
+
+| Test metric | Baseline (`unet6ch`) | tier3 + aug strong | Δ |
+|---|---|---|---|
+| **xView2 score** | 0.713 | **0.721** | +0.008 |
+| Localization F1 | 0.845 | 0.838 | −0.007 |
+| Damage F1 (harmonic mean) | 0.657 | 0.671 | +0.014 |
+| F1 no-damage | 0.886 | 0.875 | −0.011 |
+| F1 minor-damage | 0.433 | **0.482** | +0.049 |
+| F1 major-damage | 0.713 | 0.648 | −0.065 |
+| F1 destroyed | 0.801 | **0.832** | +0.031 |
+
+![Baseline vs tier3 + strong augmentation](results/tier3_aug_strong_vs_baseline.png)
+
+**Observations**
+- *Less overfitting*: at the best epoch the train/val score gap is 0.74 / 0.70, against 0.83 / 0.70 for the baseline; the validation loss reaches a lower minimum (0.596 vs 0.634).
+- *Minor-damage*, the weakest class, improves the most (+0.05 F1), and destroyed improves too; major-damage gets worse (−0.07), so the overall gain is small (+0.008 score).
+- After epoch 15 the val score drops (0.65 at epoch 23) while the val loss stays low. More than half of the training tiles now come from tier3, which is dominated by intact buildings and by different disasters (wildfires, floods), so the model drifts away from the tier1 distribution used for validation.
+- This is a single run combining two changes, so the effect of tier3 and of the augmentation cannot be separated, and a +0.008 difference is close to run-to-run noise. Next runs: `aug_strong` alone, `tier3` with `--extra-nodamage-frac 0.3`.
+
 ## License
 
 The code in this repository is released under the [MIT License](LICENSE).

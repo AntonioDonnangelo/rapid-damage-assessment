@@ -10,6 +10,8 @@ from PIL import Image
 from sklearn.model_selection import StratifiedShuffleSplit
 from torch.utils.data import DataLoader, Dataset
 
+from augment import augment as apply_augment
+
 logging.basicConfig(filename="dataset_preparation.log", level=logging.INFO, format="%(asctime)s - %(message)s")
 
 IGNORE_INDEX = 255  # pixel "un-classified" (classe 5): esclusi da loss e metriche
@@ -17,10 +19,19 @@ IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
 IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225]).view(3, 1, 1)
 
 
+def to_tensor01(img):
+    """PIL RGB -> tensore float 3xHxW con valori in [0, 1]."""
+    return torch.from_numpy(np.asarray(img.convert("RGB"), dtype=np.float32) / 255.0).permute(2, 0, 1)
+
+
+def normalize(t):
+    """Normalizzazione come l'encoder preaddestrato su ImageNet."""
+    return (t - IMAGENET_MEAN) / IMAGENET_STD
+
+
 def to_normalized_tensor(img):
     """PIL RGB -> tensore 3xHxW normalizzato come l'encoder preaddestrato su ImageNet."""
-    t = torch.from_numpy(np.asarray(img.convert("RGB"), dtype=np.float32) / 255.0).permute(2, 0, 1)
-    return (t - IMAGENET_MEAN) / IMAGENET_STD
+    return normalize(to_tensor01(img))
 
 
 def make_input(pre_img, post_img):
@@ -38,31 +49,33 @@ def load_target(path):
 
 
 class xView2Dataset(Dataset):
-    """Tile prodotti da prepare_tiles.py; immagine pre, post e maschera sono appaiate per nome."""
+    """Tile prodotti da prepare_tiles.py; immagine pre, post e maschera sono appaiate per nome.
+    tiles: lista di nomi (tutti in tiles_dir) oppure di coppie (cartella, nome), per unire piu' cartelle
+    (es. tier1 + tier3). augment: "none", "basic" (flip/rot90) o "strong" (vedi augment.py);
+    True/False valgono come "basic"/"none" per compatibilita'."""
 
-    def __init__(self, tiles_dir, tile_names, augment=False):
+    def __init__(self, tiles_dir, tiles, augment="none"):
         self.tiles_dir = tiles_dir
-        self.tile_names = list(tile_names)
-        self.augment = augment
+        self.items = [t if isinstance(t, tuple) else (tiles_dir, t) for t in tiles]
+        if augment is True:
+            augment = "basic"
+        self.augment = augment or "none"
+
+    @property
+    def tile_names(self):
+        return [name for _, name in self.items]
 
     def __len__(self):
-        return len(self.tile_names)
+        return len(self.items)
 
     def __getitem__(self, idx):
-        name = self.tile_names[idx]
-        pre = Image.open(os.path.join(self.tiles_dir, "pre", name))
-        post = Image.open(os.path.join(self.tiles_dir, "post", name))
-        x = make_input(pre, post)
-        y = load_target(os.path.join(self.tiles_dir, "target", name))
-
-        if self.augment:  # stesse trasformazioni geometriche su input e maschera
-            if torch.rand(1) < 0.5:
-                x, y = x.flip(-1), y.flip(-1)
-            if torch.rand(1) < 0.5:
-                x, y = x.flip(-2), y.flip(-2)
-            k = int(torch.randint(0, 4, (1,)))
-            x, y = torch.rot90(x, k, (-2, -1)), torch.rot90(y, k, (-2, -1))
-
+        d, name = self.items[idx]
+        pre = to_tensor01(Image.open(os.path.join(d, "pre", name)))
+        post = to_tensor01(Image.open(os.path.join(d, "post", name)))
+        y = load_target(os.path.join(d, "target", name))
+        # stesse trasformazioni geometriche su pre, post e maschera; colore separato per pre e post
+        pre, post, y = apply_augment(pre, post, y, self.augment)
+        x = torch.cat([normalize(pre), normalize(post)], dim=0)
         return {"input": x.contiguous(), "target": y.contiguous(), "name": name}
 
 
@@ -92,31 +105,75 @@ def split_by_scene(rows, split_ratios, seed):
     return set(train_s), set(val_s), set(test_s)
 
 
+def read_manifest(tiles_dir):
+    with open(os.path.join(tiles_dir, "manifest.csv"), newline="") as f:
+        return list(csv.DictReader(f))
+
+
 class xView2DataModule(pl.LightningDataModule):
-    def __init__(self, tiles_dir, batch_size, split_ratios=(0.8, 0.1, 0.1), seed=42, num_workers=4):
+    """Split train/val/test per scena sui tile di tiles_dir (tier1), sempre uguale a parita' di seed.
+    extra_tiles_dirs (es. tier3) vengono aggiunti SOLO al train: val e test restano quelli del baseline,
+    cosi' i risultati sono confrontabili.
+    extra_nodamage_frac: frazione dei tile extra senza pixel danneggiati da tenere (1.0 = tutti),
+    utile perche' tier3 e' dominato da edifici non danneggiati."""
+
+    def __init__(
+        self,
+        tiles_dir,
+        batch_size,
+        split_ratios=(0.8, 0.1, 0.1),
+        seed=42,
+        num_workers=4,
+        augment="basic",
+        extra_tiles_dirs=(),
+        extra_nodamage_frac=1.0,
+    ):
         super().__init__()
+        self.save_hyperparameters()
         self.tiles_dir = tiles_dir
         self.batch_size = batch_size
         self.split_ratios = split_ratios
         self.seed = seed
         self.num_workers = num_workers
+        self.augment = augment
+        self.extra_tiles_dirs = list(extra_tiles_dirs or [])
+        self.extra_nodamage_frac = extra_nodamage_frac
+
+    def _extra_tiles(self):
+        rng = np.random.default_rng(self.seed)
+        items = []
+        for d in self.extra_tiles_dirs:
+            rows = read_manifest(d)
+            kept = 0
+            for r in rows:
+                if "damaged_px" in r:  # pixel di classe 2-4 nel tile (prepare_tiles.py recente)
+                    no_damage = int(r["damaged_px"]) == 0
+                else:
+                    no_damage = int(r["dominant_class"]) <= 1
+                if no_damage and self.extra_nodamage_frac < 1.0 and rng.random() >= self.extra_nodamage_frac:
+                    continue
+                items.append((d, r["tile"]))
+                kept += 1
+            logging.info(f"Tile extra da {d}: {kept}/{len(rows)} aggiunti al train")
+        return items
 
     def setup(self, stage=None):
         if hasattr(self, "train_dataset"):
             return
-        with open(os.path.join(self.tiles_dir, "manifest.csv"), newline="") as f:
-            rows = list(csv.DictReader(f))
+        rows = read_manifest(self.tiles_dir)
         train_s, val_s, test_s = split_by_scene(rows, self.split_ratios, self.seed)
 
-        def names(scenes):
-            return [r["tile"] for r in rows if r["scene"] in scenes]
+        def items(scenes):
+            return [(self.tiles_dir, r["tile"]) for r in rows if r["scene"] in scenes]
 
-        self.train_dataset = xView2Dataset(self.tiles_dir, names(train_s), augment=True)
-        self.val_dataset = xView2Dataset(self.tiles_dir, names(val_s))
-        self.test_dataset = xView2Dataset(self.tiles_dir, names(test_s))
+        train_items = items(train_s) + self._extra_tiles()
+        self.train_dataset = xView2Dataset(self.tiles_dir, train_items, augment=self.augment)
+        self.val_dataset = xView2Dataset(self.tiles_dir, items(val_s))
+        self.test_dataset = xView2Dataset(self.tiles_dir, items(test_s))
         logging.info(
             f"Scene train/val/test: {len(train_s)}/{len(val_s)}/{len(test_s)} - "
-            f"tile: {len(self.train_dataset)}/{len(self.val_dataset)}/{len(self.test_dataset)}"
+            f"tile: {len(self.train_dataset)}/{len(self.val_dataset)}/{len(self.test_dataset)} "
+            f"(extra: {self.extra_tiles_dirs or '-'}, augmentation: {self.augment})"
         )
 
     def _loader(self, ds, shuffle):

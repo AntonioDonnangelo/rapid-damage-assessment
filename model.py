@@ -3,6 +3,10 @@ Training, validazione e test della U-Net per il danno agli edifici (xBD).
 
 Uso:
     python model.py --tiles-dir dataset/tiles --epochs 30 --batch-size 12
+Esperimenti (stesso val/test del baseline, cambia solo il train):
+    python model.py --run-name aug_strong --aug strong
+    python model.py --run-name tier3 --extra-tiles-dir dataset/tiles_tier3
+    python model.py --run-name tier3_aug_strong --aug strong --extra-tiles-dir dataset/tiles_tier3
 Per una prova veloce (poche batch, controlla che tutto giri):
     python model.py --fast-dev-run
 """
@@ -27,6 +31,9 @@ def main(args):
         split_ratios=(0.8, 0.1, 0.1),
         seed=args.seed,
         num_workers=args.num_workers,
+        augment=args.aug,
+        extra_tiles_dirs=args.extra_tiles_dir,
+        extra_nodamage_frac=args.extra_nodamage_frac,
     )
     model = UNetModel(
         num_classes=5,
@@ -90,6 +97,12 @@ if __name__ == "__main__":
     p.add_argument("--num-workers", type=int, default=4)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--run-name", default="unet6ch", help="Nome dell'esperimento (sottocartella di lightning_logs)")
+    p.add_argument("--aug", choices=["none", "basic", "strong"], default="basic",
+                   help="basic = flip/rot90 (baseline); strong = + zoom, colore separato pre/post, shift pre")
+    p.add_argument("--extra-tiles-dir", nargs="*", default=[],
+                   help="Cartelle di tile aggiunte solo al train (es. dataset/tiles_tier3)")
+    p.add_argument("--extra-nodamage-frac", type=float, default=1.0,
+                   help="Frazione dei tile extra senza danni da tenere (1.0 = tutti)")
     p.add_argument("--no-pretrained", action="store_true", help="Encoder senza pesi ImageNet")
     p.add_argument("--fast-dev-run", action="store_true")
     main(p.parse_args())

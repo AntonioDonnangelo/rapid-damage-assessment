@@ -12,10 +12,13 @@ Output:
     dataset/tiles/pre/<scena>_tile_<k>.png
     dataset/tiles/post/<scena>_tile_<k>.png
     dataset/tiles/target/<scena>_tile_<k>.png
-    dataset/tiles/manifest.csv   (una riga per tile: nome, scena, disastro, classe dominante)
+    dataset/tiles/manifest.csv   (una riga per tile: nome, scena, disastro, classe dominante,
+                                  pixel danneggiati = classi 2-4)
 
 Uso:
     python prepare_tiles.py --data-dir dataset/train --out-dir dataset/tiles
+    # tier3 (dati extra solo per il training), in una cartella separata:
+    python prepare_tiles.py --data-dir dataset/train/geotiffs/tier3 --out-dir dataset/tiles_tier3
 """
 import argparse
 import csv
@@ -94,11 +97,12 @@ def main(data_dir, out_dir, tile_size, keep_empty):
                 Image.fromarray(pre[i : i + tile_size, j : j + tile_size]).save(os.path.join(out_dir, "pre", name))
                 Image.fromarray(post[i : i + tile_size, j : j + tile_size]).save(os.path.join(out_dir, "post", name))
                 Image.fromarray(t.astype(np.uint8)).save(os.path.join(out_dir, "target", name))
-                rows.append({"tile": name, "scene": scene, "disaster": disaster, "dominant_class": dom})
+                damaged = int(((t >= 2) & (t <= 4)).sum())
+                rows.append({"tile": name, "scene": scene, "disaster": disaster, "dominant_class": dom, "damaged_px": damaged})
                 k += 1
 
     with open(os.path.join(out_dir, "manifest.csv"), "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["tile", "scene", "disaster", "dominant_class"])
+        writer = csv.DictWriter(f, fieldnames=["tile", "scene", "disaster", "dominant_class", "damaged_px"])
         writer.writeheader()
         writer.writerows(rows)
     print(f"Salvati {len(rows)} tile da {len(scenes)} scene in {out_dir}")
