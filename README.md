@@ -185,3 +185,13 @@ The distribution is plausible: the centre is far more affected than the eastern 
 - There are no ground-truth labels for these images: the percentages are **model estimates**, not validated measurements. 
 - Some tall apartment blocks, especially in shadow or covered by smoke, are not detected; industrial buildings (Azovstal steelworks) are under-represented in xBD and are often classified as intact.
 - The prediction is per pixel: the same building can have parts in different classes. A majority vote per building (OpenStreetMap polygons) would make the result easier to read.
+
+---
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE).
+
+Data and imagery are **not** covered by this license and keep their own terms:
+- **xBD / xView2** dataset: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial use, attribution required). Models trained on it should be used accordingly.
+- **Esri World Imagery Wayback** (Maxar and other providers), used for the Mariupol case study and in the images under `results/`: subject to the [Esri terms of use](https://www.esri.com/en-us/legal/terms/full-master-agreement); imagery © Esri, Maxar and the GIS user community.
