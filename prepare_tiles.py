@@ -3,9 +3,10 @@ Taglia le immagini xBD (1024x1024) in tile 256x256, mantenendo insieme
 pre-disaster, post-disaster e maschera del danno della stessa zona.
 
 Struttura in input (download "train" della challenge xView2):
-    dataset/train/images/<scena>_pre_disaster.png
-    dataset/train/images/<scena>_post_disaster.png
+    dataset/train/images/<scena>_pre_disaster.png|.tif
+    dataset/train/images/<scena>_post_disaster.png|.tif
     dataset/train/targets/<scena>_post_disaster_target.png   (0=sfondo, 1-4 danno, 5=non classificato)
+    Se manca targets/ (versione GeoTIFF), generarla prima con make_targets.py
 
 Output:
     dataset/tiles/pre/<scena>_tile_<k>.png
@@ -25,6 +26,23 @@ from PIL import Image
 from tqdm import tqdm
 
 UNCLASSIFIED = 5
+IMAGE_EXTS = (".png", ".tif", ".tiff")
+
+
+def read_rgb(path):
+    """Legge PNG o GeoTIFF RGB a 8 bit come array HxWx3."""
+    try:
+        return np.asarray(Image.open(path).convert("RGB"))
+    except Exception:
+        import tifffile  # fallback per GeoTIFF che PIL non apre: pip install tifffile
+
+        arr = tifffile.imread(path)
+        if arr.ndim == 3 and arr.shape[0] in (3, 4) and arr.shape[-1] not in (3, 4):
+            arr = np.moveaxis(arr, 0, -1)
+        arr = arr[..., :3]
+        if arr.dtype != np.uint8:
+            arr = (255 * (arr / max(arr.max(), 1))).astype(np.uint8)
+        return arr
 
 
 def dominant_damage_class(target):
@@ -41,14 +59,20 @@ def main(data_dir, out_dir, tile_size, keep_empty):
     for sub in ("pre", "post", "target"):
         os.makedirs(os.path.join(out_dir, sub), exist_ok=True)
 
-    scenes = sorted(f[: -len("_post_disaster.png")] for f in os.listdir(images_dir) if f.endswith("_post_disaster.png"))
+    post_files = {}
+    for f in os.listdir(images_dir):
+        stem, ext = os.path.splitext(f)
+        if stem.endswith("_post_disaster") and ext.lower() in IMAGE_EXTS:
+            post_files[stem[: -len("_post_disaster")]] = ext
+    scenes = sorted(post_files)
     if not scenes:
-        raise SystemExit(f"Nessuna immagine *_post_disaster.png in {images_dir}")
+        raise SystemExit(f"Nessuna immagine *_post_disaster.(png|tif) in {images_dir}")
 
     rows = []
     for scene in tqdm(scenes, desc="Tiling"):
-        pre = np.asarray(Image.open(os.path.join(images_dir, f"{scene}_pre_disaster.png")).convert("RGB"))
-        post = np.asarray(Image.open(os.path.join(images_dir, f"{scene}_post_disaster.png")).convert("RGB"))
+        ext = post_files[scene]
+        pre = read_rgb(os.path.join(images_dir, f"{scene}_pre_disaster{ext}"))
+        post = read_rgb(os.path.join(images_dir, f"{scene}_post_disaster{ext}"))
         target = np.asarray(Image.open(os.path.join(targets_dir, f"{scene}_post_disaster_target.png")))
         if target.ndim == 3:  # alcune versioni salvano la maschera RGB con il valore ripetuto
             target = target[..., 0]

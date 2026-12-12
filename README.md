@@ -79,6 +79,7 @@ The test and holdout datasets each include 933 instances. Label information (pol
 ## Come eseguire la pipeline
 
 1. **Dataset**: registrarsi su [xview2.org/dataset](https://xview2.org/dataset) e scaricare il set di training della challenge. Estrarlo in `dataset/train/` (cartelle `images/`, `labels/`, `targets/`).
+   Con la versione "full dataset with GEOTIFF metadata" (immagini .tif, solo `images/` e `labels/`): copiare `tier1/images` e `tier1/labels` in `dataset/train/` e generare le maschere con `python make_targets.py --data-dir dataset/train`.
 2. **Ambiente**: `conda env create -f environment.yml && conda activate xbd`
 3. **Tile 256x256** (pre, post e maschera appaiati, solo tile con edifici):
    `python prepare_tiles.py --data-dir dataset/train --out-dir dataset/tiles`
