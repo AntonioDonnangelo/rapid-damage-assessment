@@ -61,7 +61,8 @@ class UNetModel(pl.LightningModule):
         self.model = smp.Unet(encoder_name=encoder_name, encoder_weights=encoder_weights, in_channels=in_channels, classes=num_classes)
         self.dice = DiceLoss(mode="multiclass", ignore_index=IGNORE_INDEX)
         self.ce = nn.CrossEntropyLoss(weight=torch.tensor(class_weights, dtype=torch.float), ignore_index=IGNORE_INDEX)
-        self.register_buffer("cm", torch.zeros(num_classes, num_classes, dtype=torch.long), persistent=False)
+        # una matrice di confusione per fase, azzerata a inizio epoca
+        self.cm = {s: torch.zeros(num_classes, num_classes, dtype=torch.long) for s in ("train", "val", "test")}
 
     def forward(self, x):
         return self.model(x)
@@ -71,18 +72,21 @@ class UNetModel(pl.LightningModule):
         target = batch["target"]
         loss = self.dice(logits, target) + self.ce(logits.float(), target)
         self.log(f"{stage}_loss", loss, on_step=False, on_epoch=True, prog_bar=True)
-        if stage != "train":
-            n = self.hparams.num_classes
+        # matrice di confusione anche sul train, per confrontare train e val (overfitting)
+        n = self.hparams.num_classes
+        with torch.no_grad():
             pred = logits.argmax(1)
             valid = target != IGNORE_INDEX
             idx = target[valid] * n + pred[valid]
-            self.cm += torch.bincount(idx, minlength=n * n).view(n, n)
+            self.cm[stage] += torch.bincount(idx, minlength=n * n).view(n, n)
         return loss
 
+    def _reset(self, stage):
+        self.cm[stage] = torch.zeros_like(self.cm[stage], device=self.device)
+
     def _log_scores(self, stage):
-        for k, v in xview2_scores(self.cm).items():
+        for k, v in xview2_scores(self.cm[stage]).items():
             self.log(f"{stage}_{k}", v.float(), prog_bar=k == "score")
-        self.cm.zero_()
 
     def training_step(self, batch, batch_idx):
         return self._step(batch, "train")
@@ -93,11 +97,17 @@ class UNetModel(pl.LightningModule):
     def test_step(self, batch, batch_idx):
         self._step(batch, "test")
 
+    def on_train_epoch_start(self):
+        self._reset("train")
+
     def on_validation_epoch_start(self):
-        self.cm.zero_()
+        self._reset("val")
 
     def on_test_epoch_start(self):
-        self.cm.zero_()
+        self._reset("test")
+
+    def on_train_epoch_end(self):
+        self._log_scores("train")
 
     def on_validation_epoch_end(self):
         self._log_scores("val")

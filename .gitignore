@@ -11,3 +11,4 @@ ignora
 *.pth
 __pycache__/
 *.pyc
+!results/*.png

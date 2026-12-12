@@ -9,7 +9,11 @@ Per una prova veloce (poche batch, controlla che tutto giri):
 import argparse
 
 import pytorch_lightning as pl
+import csv
+import os
+
 from pytorch_lightning.callbacks import EarlyStopping, LearningRateMonitor, ModelCheckpoint
+from pytorch_lightning.loggers import CSVLogger, TensorBoardLogger
 
 from datamodule import xView2DataModule
 from segmentation import UNetModel
@@ -24,7 +28,23 @@ def main(args):
         seed=args.seed,
         num_workers=args.num_workers,
     )
-    model = UNetModel(num_classes=5, in_channels=6, encoder_name=args.encoder, lr=args.lr)
+    model = UNetModel(
+        num_classes=5,
+        in_channels=6,
+        encoder_name=args.encoder,
+        encoder_weights=None if args.no_pretrained else "imagenet",
+        lr=args.lr,
+    )
+
+    # metriche per epoca in lightning_logs/<run>/version_X/metrics.csv (+ TensorBoard)
+    csv_logger = CSVLogger("lightning_logs", name=args.run_name)
+    loggers = [csv_logger]
+    try:  # TensorBoard e' opzionale (pip install tensorboard)
+        import tensorboard  # noqa: F401
+
+        loggers.append(TensorBoardLogger("lightning_logs", name=args.run_name, version=csv_logger.version))
+    except ImportError:
+        pass
 
     checkpoint = ModelCheckpoint(monitor="val_score", mode="max", filename="best-{epoch}-{val_score:.3f}", save_last=True)
     trainer = pl.Trainer(
@@ -34,13 +54,30 @@ def main(args):
         devices=1,
         callbacks=[checkpoint, EarlyStopping(monitor="val_score", mode="max", patience=8), LearningRateMonitor()],
         fast_dev_run=args.fast_dev_run,
+        logger=loggers,
+        log_every_n_steps=10,
     )
+    data_module.setup()
+    if not args.fast_dev_run:
+        save_splits(data_module, csv_logger.log_dir)
     trainer.fit(model, data_module)
     if args.fast_dev_run:
         return
     # test sui pesi migliori in validazione, non su quelli dell'ultima epoca
     trainer.test(model, data_module, ckpt_path="best")
     print(f"Miglior checkpoint: {checkpoint.best_model_path}")
+    print(f"Metriche: {os.path.join(csv_logger.log_dir, 'metrics.csv')}")
+    print(f"Grafici:  python plot_metrics.py {csv_logger.log_dir}")
+
+
+def save_splits(dm, log_dir):
+    """Salva quali tile sono finiti in train/val/test, per poter riprodurre e analizzare i risultati."""
+    os.makedirs(log_dir, exist_ok=True)
+    with open(os.path.join(log_dir, "splits.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["tile", "split"])
+        for split, ds in (("train", dm.train_dataset), ("val", dm.val_dataset), ("test", dm.test_dataset)):
+            w.writerows((name, split) for name in ds.tile_names)
 
 
 if __name__ == "__main__":
@@ -52,5 +89,7 @@ if __name__ == "__main__":
     p.add_argument("--encoder", default="resnet50")
     p.add_argument("--num-workers", type=int, default=4)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--run-name", default="unet6ch", help="Nome dell'esperimento (sottocartella di lightning_logs)")
+    p.add_argument("--no-pretrained", action="store_true", help="Encoder senza pesi ImageNet")
     p.add_argument("--fast-dev-run", action="store_true")
     main(p.parse_args())
